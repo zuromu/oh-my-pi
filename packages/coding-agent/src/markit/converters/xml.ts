@@ -1,12 +1,20 @@
 import type { ZipPackage } from "@oh-my-pi/pi-utils/ar";
 
+/** Match an element name, so an unprefixed request still finds it under a namespace prefix. */
+function nameMatches(actual: string, wanted: string): boolean {
+	if (actual === wanted) return true;
+	if (wanted.includes(":")) return false;
+	const colon = actual.indexOf(":");
+	return colon > 0 && actual.slice(colon + 1) === wanted;
+}
+
 /** Read an XML package part using its declared encoding. Parse errors identify the offending member. */
 export async function readXmlPart(zip: ZipPackage, path: string, rootName: string): Promise<Bun.XML.Node | undefined> {
 	const bytes = await zip.readBytes(path);
 	if (!bytes) return undefined;
 	try {
 		const root = Bun.XML.parse(bytes, { compact: false });
-		return root.name === rootName ? root : undefined;
+		return nameMatches(root.name, rootName) ? root : undefined;
 	} catch (error) {
 		if (error instanceof SyntaxError) throw new SyntaxError(`${path}: ${error.message}`, { cause: error });
 		throw error;
@@ -14,7 +22,7 @@ export async function readXmlPart(zip: ZipPackage, path: string, rootName: strin
 }
 
 function hasName(item: Bun.XML.Node["children"][number], name: string): item is Bun.XML.Node {
-	return typeof item === "object" && "name" in item && item.name === name;
+	return typeof item === "object" && "name" in item && nameMatches(item.name, name);
 }
 
 /** Direct children with this qualified name, in document order. */
