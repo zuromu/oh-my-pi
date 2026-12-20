@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A path list entry like `notes/ wanted.md` now stays one spaced file name, so `grep` reports it missing instead of searching all of `notes/` when a separate `wanted.md` exists ([#23568](https://github.com/can1357/oh-my-pi/issues/23568)).
+
 ## [19.8.6] - 2026-12-20
 
 ### Fixed

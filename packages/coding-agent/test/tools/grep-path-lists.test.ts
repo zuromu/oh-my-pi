@@ -176,6 +176,26 @@ describe("tool path arrays", () => {
 		expect(details.missingPaths).toEqual(["missing.txt"]);
 	});
 
+	it("grep keeps a missing spaced name together instead of walking its directory", async () => {
+		const dir = await freshDir({
+			"one.md": "spaced-needle one\n",
+			"wanted.md": "spaced-needle root\n",
+			"notes/unrelated.md": "spaced-needle unrelated\n",
+			"notes/wanted.md": "spaced-needle notes\n",
+		});
+		const { text, details } = await run("grep", { pattern: "spaced-needle", path: "one.md;notes/ wanted.md" }, dir);
+		expect(text).toContain("one.md");
+		expect(text).toContain("Skipped missing paths: notes/ wanted.md");
+		expect(text).not.toContain("unrelated.md");
+		expect(details.missingPaths).toEqual(["notes/ wanted.md"]);
+
+		// A literal file whose name starts with a space still wins over any split.
+		await Bun.write(path.join(dir, "notes/ wanted.md"), "spaced-needle literal\n");
+		const literal = await run("grep", { pattern: "spaced-needle", path: "one.md;notes/ wanted.md" }, dir);
+		expect(literal.text).toContain("spaced-needle literal");
+		expect(literal.details.missingPaths).toBeUndefined();
+	});
+
 	it("grep recurses into directories matched by a path glob", async () => {
 		const braced = (await run("grep", { pattern: "shared-needle", path: `${tempDir}/{apps,phases}` })).text;
 		expect(braced).toContain("shared-needle apps");

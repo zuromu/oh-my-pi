@@ -631,18 +631,26 @@ export function hasGlobPathChars(filePath: string): boolean {
 type PathEntrySplitter = (item: string) => { basePath: string };
 
 async function delimitedPathPartResolves(entry: string, cwd: string, splitter: PathEntrySplitter): Promise<boolean> {
-	if (isInternalUrlPath(entry)) return true;
+	return (await delimitedPathPartKind(entry, cwd, splitter)) !== "missing";
+}
+
+/** What one split part names on disk, used to tell a spaced file name from a list boundary. */
+async function delimitedPathPartKind(
+	entry: string,
+	cwd: string,
+	splitter: PathEntrySplitter,
+): Promise<"file" | "directory" | "other" | "missing"> {
+	if (isInternalUrlPath(entry)) return "other";
 	const peeled = splitPathAndSel(entry).path;
 	const { basePath } = splitter(peeled);
-	const absoluteBasePath = resolveToCwd(basePath, cwd);
 	try {
-		await fs.promises.stat(absoluteBasePath);
-		return true;
+		const stats = await fs.promises.stat(resolveToCwd(basePath, cwd));
+		return stats.isDirectory() ? "directory" : stats.isFile() ? "file" : "other";
 	} catch (err) {
 		// ENOENT and ENAMETOOLONG both mean this string cannot name an existing
 		// path, so the whole entry does not resolve and the delimited split may
 		// proceed (issue #7597). Other errors (EACCES, transient I/O) stay fatal.
-		if (isEnoent(err) || hasFsCode(err, "ENAMETOOLONG")) return false;
+		if (isEnoent(err) || hasFsCode(err, "ENAMETOOLONG")) return "missing";
 		throw err;
 	}
 }
@@ -679,6 +687,21 @@ async function tryDelimitedPathSplit(
 		parts.some(part => hasGlobPathChars(part) && !/[/\\]/.test(part) && !/^[*?[{]/.test(part))
 	) {
 		return null;
+	}
+	// A whitespace boundary right after a separator joins a directory to a
+	// spaced file name (`notes/ wanted.md`) rather than listing two paths:
+	// splitting it turned one missing entry into a recursive walk of `notes/`
+	// (issue #23568). Directories beside directories and plain names still
+	// split (`apps/ packages/`, `a.ts b.ts`).
+	if (mode === "whitespace" || mode === "mixed") {
+		for (let i = 0; i + 1 < parts.length; i++) {
+			if (!/[\\/]$/.test(parts[i]!)) continue;
+			const [left, right] = await Promise.all([
+				delimitedPathPartKind(parts[i]!, cwd, splitter),
+				delimitedPathPartKind(parts[i + 1]!, cwd, splitter),
+			]);
+			if (left === "directory" && right === "file") return null;
+		}
 	}
 
 	if (requirement !== "none") {
