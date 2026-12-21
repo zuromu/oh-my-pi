@@ -4,7 +4,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { AssistantView, InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/types";
 import { splitReaction } from "@oh-my-pi/pi-coding-agent/session/transcript/reaction";
 import { jsx } from "@oh-my-pi/pi-tui/jsx-runtime";
-import { createInteractiveModeContext, renderTranscript } from "../../helpers/interactive-mode-context";
+import { createInteractiveModeContext, contextDisplay, renderTranscript } from "../../helpers/interactive-mode-context";
 import { blockText } from "../../helpers/transcript-text";
 import { currentTheme, setCurrentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { assistantMessage } from "../../helpers/ucodingagen12";
@@ -75,6 +75,15 @@ describe("agent reactions in the transcript", () => {
 		reply.finalized.set(true);
 		expect(t.reply(reply)).toBe("Shipping now.");
 		expect(t.bubbleTop()).toEndWith("🚀");
+	});
+
+	it("keeps the opening emoji in the reply when reactions are off", () => {
+		const t = transcript();
+		contextDisplay(t.ctx).reactions.set(false);
+		t.ctx.presentMessage(user("hi"));
+		const reply = t.ctx.presentAssistant(msg("🚀 Shipping now."));
+		expect(t.reply(reply)).toBe("🚀 Shipping now.");
+		expect(t.bubbleTop()).not.toContain("🚀");
 	});
 
 	it("withholds incomplete emoji sequences while streaming", () => {

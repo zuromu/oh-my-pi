@@ -525,6 +525,7 @@ export function createInteractiveModeContext(overrides: ContextOverrides = {}): 
 				readPreview: signal(false),
 				usageItems: signal(usageItems(contextSettings)),
 				requestDelayMs: signal(cfgDisplayRequestStatusDelaySeconds.get(contextSettings) * 1000),
+				reactions: display.reactions,
 			},
 			pendingShellRuns: new ViewList(),
 			linkTargets: () => getAssistantMessageLinkTargets(built),
@@ -556,6 +557,7 @@ export interface ContextDisplay {
 	readonly hideThinkingBlock: Signal<boolean>;
 	readonly proseOnlyThinking: Signal<boolean>;
 	readonly expandThinkingBlocks: Signal<boolean>;
+	readonly reactions: Signal<boolean>;
 }
 
 const displays = new WeakMap<object, ContextDisplay>();
@@ -567,6 +569,7 @@ function createDisplay(): ContextDisplay {
 		hideThinkingBlock: signal(false),
 		proseOnlyThinking: signal(true),
 		expandThinkingBlocks: signal(false),
+		reactions: signal(true),
 	};
 }
 

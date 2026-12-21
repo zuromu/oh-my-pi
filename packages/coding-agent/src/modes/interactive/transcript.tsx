@@ -134,6 +134,8 @@ export interface DisplayFlags {
 	readonly usageItems: Signal<ReadonlySet<UsageItem>>;
 	/** Wait (ms) before a reply's connection line shows (`display.requestStatusDelaySeconds`). */
 	readonly requestDelayMs: Signal<number>;
+	/** `tui.reactions`: an opening emoji may become a badge on the prompt above the reply. */
+	readonly reactions: Signal<boolean>;
 }
 
 /** What the presenter needs from the interactive mode. */
@@ -511,7 +513,8 @@ export class TranscriptPresenter {
 			},
 			...(options?.contentOffset !== undefined ? { contentOffset: options.contentOffset } : {}),
 			// A reply reacts only on the prompt right above it; a later one keeps its opening emoji.
-			...(reaction
+			// With reactions off the emoji stays in the reply instead of becoming a badge.
+			...(reaction && display.reactions()
 				? {
 						onReaction: (emoji: string | undefined) => {
 							reaction.emoji = emoji;

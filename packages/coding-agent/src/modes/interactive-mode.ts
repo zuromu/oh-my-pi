@@ -376,6 +376,7 @@ import {
 	cfgTuiCodeFrame,
 	cfgTuiRenderEmbeds,
 	cfgTuiRenderSvg,
+	cfgTuiReactions,
 	cfgTuiResizeScrollback,
 	cfgTuiScreen,
 	cfgTuiCopyOnSelect,
@@ -857,6 +858,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		readPreview: signal(true),
 		usageItems: signal<ReadonlySet<UsageItem>>(new Set(DEFAULT_USAGE_ITEMS)),
 		requestDelayMs: signal(cfgDisplayRequestStatusDelaySeconds.default * 1000),
+		reactions: signal(true),
 	};
 
 	isInitialized = false;
@@ -3850,6 +3852,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		display.shellVisualization.set(cfgDisplayShellVisualization.get(this.settings));
 		display.mcpMarkdown.set(cfgMcpRenderMarkdownResults.get(this.settings));
 		display.readPreview.set(cfgReadToolResultPreview.get(this.settings));
+		display.reactions.set(cfgTuiReactions.get(this.settings));
 		display.usageItems.set(usageItems(this.settings));
 		display.requestDelayMs.set(cfgDisplayRequestStatusDelaySeconds.get(this.settings) * 1000);
 		setMarkdownLook({
