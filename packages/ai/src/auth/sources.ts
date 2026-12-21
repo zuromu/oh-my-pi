@@ -131,6 +131,8 @@ interface LentBlock {
  */
 export class CredentialSources {
 	readonly #lenders = new Map<string, Lender>();
+	/** Sources withdrawn this turn, kept until the microtask settles or a re-registration adopts them. */
+	readonly #parked = new Map<string, Lender>();
 	readonly #rows = new Map<number, LentRow>();
 	readonly #blocks = new Map<number, Map<string, LentBlock>>();
 	readonly #listeners = new Set<() => void>();
@@ -139,25 +141,41 @@ export class CredentialSources {
 	/** Lend `source`'s logins to `provider`, replacing its previous source. */
 	set(provider: string, source: CredentialSource): void {
 		if (this.#closed) return;
-		const dropped = this.#drop(provider);
+		// A source cleared and registered again in the same turn keeps the logins it
+		// lent before, so the pool never sees the provider empty in between; the new
+		// source's listing reconciles them.
+		const previous = this.#lenders.get(provider) ?? this.#parked.get(provider);
+		this.#parked.delete(provider);
+		if (previous) this.#stop(previous);
 		const lender: Lender = {
 			provider,
 			source,
 			abort: new AbortController(),
-			rows: new Map(),
+			rows: previous?.rows ?? new Map<string, LentRow>(),
 			timer: undefined,
 			listing: undefined,
 		};
 		this.#lenders.set(provider, lender);
+		for (const row of lender.rows.values()) this.#rows.set(row.id, row);
 		lender.timer = setInterval(() => void this.#list(lender), source.pollMs ?? DEFAULT_POLL_MS);
 		lender.timer.unref();
-		if (dropped) this.#emit();
 		void this.#list(lender);
 	}
 
 	/** Withdraw `provider`'s source and the logins it lent. */
 	remove(provider: string): void {
-		if (this.#drop(provider)) this.#emit();
+		const lender = this.#lenders.get(provider);
+		if (!lender) return;
+		this.#lenders.delete(provider);
+		this.#stop(lender);
+		this.#parked.set(provider, lender);
+		// Re-registering this turn adopts the logins; otherwise they go once the turn ends.
+		queueMicrotask(() => {
+			if (this.#parked.get(provider) !== lender) return;
+			this.#parked.delete(provider);
+			for (const row of lender.rows.values()) this.#rows.delete(row.id);
+			if (lender.rows.size > 0) this.#emit();
+		});
 	}
 
 	/** Re-list every source now; resolves once each listing settled. */
@@ -350,15 +368,10 @@ export class CredentialSources {
 		return listed;
 	}
 
-	/** Stop `provider`'s source and forget its logins; true when any were lent. Blocks outlive it by id. */
-	#drop(provider: string): boolean {
-		const lender = this.#lenders.get(provider);
-		if (!lender) return false;
-		this.#lenders.delete(provider);
+	/** Stop `lender`'s polling and pending listing; its rows stay for the next source or the deferred drop. */
+	#stop(lender: Lender): void {
 		clearInterval(lender.timer);
 		lender.abort.abort();
-		for (const row of lender.rows.values()) this.#rows.delete(row.id);
-		return lender.rows.size > 0;
 	}
 
 	/** List `lender`'s source once at a time; a failed listing keeps the logins it lent before. */
